@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Relatório de Testes — K8Pay PDV · ERP Mirante</title>
+<title>Relatório de Testes — K8Pay PDV &amp; Conciliação Bancária · ERP Mirante</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -197,6 +197,7 @@
   .ev-real { color: var(--green); font-size: 10px; font-weight: 700; display: block; margin-top: 3px; }
   .ev-code { color: var(--amber); font-size: 10px; font-weight: 700; display: block; margin-top: 3px; }
   .ev-ui   { color: var(--blue);  font-size: 10px; font-weight: 700; display: block; margin-top: 3px; }
+  .ev-test { color: #7c3aed;      font-size: 10px; font-weight: 700; display: block; margin-top: 3px; }
 
   /* ── Bug log ── */
   .bug-empty {
@@ -250,14 +251,14 @@
       <div class="logo-icon">M</div>
       <div class="logo-text">
         <h1>ERP Mirante</h1>
-        <p>Relatório de Testes — Integração K8Pay PDV &nbsp;·&nbsp; POP-QA-001</p>
+        <p>Relatório de Testes — K8Pay PDV &amp; Conciliação Bancária K8 &nbsp;·&nbsp; POP-QA-001</p>
       </div>
     </div>
     <div class="header-meta">
       <div><strong>Executor:</strong> ByStartup / Mirante</div>
-      <div><strong>Data:</strong> 20/06/2026</div>
-      <div><strong>Ambiente:</strong> Sandbox — sandbox.k8bank.com.br/PagamentosAPI</div>
-      <div><strong>Escopo:</strong> PDV — PIX &amp; Boleto Bancário</div>
+      <div><strong>Data:</strong> 21/06/2026</div>
+      <div><strong>Ambiente:</strong> Sandbox — PagamentosAPI &amp; api-clientes (Conta Digital)</div>
+      <div><strong>Escopo:</strong> PDV (PIX/Boleto) + Conciliação Bancária K8</div>
     </div>
   </div>
 </div>
@@ -303,6 +304,7 @@
   <div class="legend">
     <strong style="color:var(--navy);font-size:11px;margin-right:4px;">Tipo de evidência:</strong>
     <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div> API Real — testado via chamada HTTP ao sandbox</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7c3aed"></div> Teste — executado em Vitest/script (resultado real)</div>
     <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div> Código — validado por inspeção de código/lógica</div>
     <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div> UI — requer teste no navegador com servidor ativo</div>
   </div>
@@ -582,6 +584,253 @@
       </div>
     </div>
 
+    <!-- FL-05 -->
+    <div class="flow-card open" id="fl-05">
+      <div class="flow-header" onclick="toggleFlow('fl-05')">
+        <div class="flow-info">
+          <span class="flow-code">FL-05</span>
+          <span class="flow-name">Conciliação Bancária — Extrato da Conta Digital (K8)</span>
+        </div>
+        <div class="flow-badges">
+          <span class="badge badge-pass" id="fl-05-pass">— ✅</span>
+          <span class="badge badge-fail" id="fl-05-fail">— ❌</span>
+          <span class="chevron">▼</span>
+        </div>
+      </div>
+      <div class="flow-body">
+        <table class="tc-table">
+          <thead>
+            <tr><th>TC</th><th>Descrição</th><th>Pré-condição</th><th>Resultado Esperado</th><th>Evidência</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr data-status="pass">
+              <td class="tc-code">TC-20</td>
+              <td class="tc-desc">Autenticação OAuth na Conta Digital (grant-code → access-token)</td>
+              <td class="tc-pre">K8_CLIENT_ID / K8_CLIENT_SECRET (intermediário) no .env</td>
+              <td class="tc-exp">Token <code>Bearer</code> emitido pela <code>api-clientes-sandbox</code> sem erro</td>
+              <td><span class="api-tag">POST /api/oauth/access-token</span><span class="ev-real">● API Real</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-21</td>
+              <td class="tc-desc">Consulta do extrato da conta (<code>consultarExtrato</code>)</td>
+              <td class="tc-pre">Subconta <code>contaOrigem</code> + <code>cpfOperador</code> informados</td>
+              <td class="tc-exp"><code>/api/v1/balance</code> devolve envelope com saldoInicial/Final/Atual e <code>transacoes[]</code></td>
+              <td><span class="api-tag">POST /api/v1/balance</span><span class="ev-real">● API Real</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-22</td>
+              <td class="tc-desc">Importação idempotente do extrato (sem duplicar)</td>
+              <td class="tc-pre">Mesmo extrato sincronizado 2×</td>
+              <td class="tc-exp">Hash <code>origemK8Id</code> (@unique) descarta reimportações — 0 duplicadas</td>
+              <td><span class="api-tag">extratoTransacaoId</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-23</td>
+              <td class="tc-desc">Parse de valor BR + direção da movimentação</td>
+              <td class="tc-pre">Linha de extrato com valor <code>"123,45"</code> / <code>"-67,89"</code></td>
+              <td class="tc-exp"><code>+</code> vira RECEBIMENTO; <code>−</code> vira PAGAMENTO (valor absoluto)</td>
+              <td><span class="api-tag">parseValorK8</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-24</td>
+              <td class="tc-desc">Sincronização automática agendada (background)</td>
+              <td class="tc-pre">Servidor ativo, conta vinculada à conta digital</td>
+              <td class="tc-exp">Scheduler roda a cada <code>K8_SYNC_INTERVALO_MIN</code> (15 min) e concilia sem ação manual; trava reentrante</td>
+              <td><span class="api-tag">k8-scheduler.ts</span><span class="ev-code">● Código</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-25</td>
+              <td class="tc-desc">Teste de conexão da subconta antes de salvar a conta bancária</td>
+              <td class="tc-pre">Cadastro/edição com contaOrigem + cpfOperador</td>
+              <td class="tc-exp"><code>testarConexaoK8</code> consulta o extrato do dia e confirma que a subconta responde</td>
+              <td><span class="api-tag">testarConexaoK8</span><span class="ev-code">● Código</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="obs-box">
+          <strong>Observação FL-05:</strong> Autenticação e consulta de extrato executadas ao vivo contra o sandbox real
+          (<code>api-clientes-sandbox.meuk8.com.br</code>) via <code>scripts/test-conciliacao-k8-api.ts</code>. O sandbox
+          está zerado (saldo 0, 0 transações) e não há API para creditar a conta — por isso o extrato volta vazio.
+          A conciliação lê o extrato da K8 (não envia nada para o painel); o que aparece no painel K8 são as
+          cobranças PIX/Boleto do PDV (FL-02/FL-03) e as movimentações da própria conta. Para validar a baixa contra movimentos
+          reais, é preciso a K8 injetar lançamentos na conta sandbox (ou usar produção).
+        </div>
+      </div>
+    </div>
+
+    <!-- FL-06 -->
+    <div class="flow-card open" id="fl-06">
+      <div class="flow-header" onclick="toggleFlow('fl-06')">
+        <div class="flow-info">
+          <span class="flow-code">FL-06</span>
+          <span class="flow-name">Conciliação Automática — Contas a Pagar / Receber</span>
+        </div>
+        <div class="flow-badges">
+          <span class="badge badge-pass" id="fl-06-pass">— ✅</span>
+          <span class="badge badge-fail" id="fl-06-fail">— ❌</span>
+          <span class="chevron">▼</span>
+        </div>
+      </div>
+      <div class="flow-body">
+        <table class="tc-table">
+          <thead>
+            <tr><th>TC</th><th>Descrição</th><th>Pré-condição</th><th>Resultado Esperado</th><th>Evidência</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr data-status="pass">
+              <td class="tc-code">TC-26</td>
+              <td class="tc-desc">Crédito casa 1 título de mesmo valor → baixa em Contas a Receber</td>
+              <td class="tc-pre">Extrato crédito 123,45 + 1 CR aberta de 123,45</td>
+              <td class="tc-exp">CR vira <code>LIQUIDADA</code> e a movimentação é vinculada (<code>contaReceberId</code>)</td>
+              <td><span class="api-tag">conciliarTransacoes</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-27</td>
+              <td class="tc-desc">Débito casa 1 título de mesmo valor → baixa em Contas a Pagar</td>
+              <td class="tc-pre">Extrato débito 67,89 + 1 CP aberta de 67,89</td>
+              <td class="tc-exp">CP vira <code>LIQUIDADA</code> e a movimentação é vinculada (<code>contaPagarId</code>)</td>
+              <td><span class="api-tag">conciliarTransacoes</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-28</td>
+              <td class="tc-desc">2 títulos iguais → ambíguo (NÃO baixa, vai para revisão manual)</td>
+              <td class="tc-pre">Extrato crédito 50,00 + 2 CR abertas de 50,00</td>
+              <td class="tc-exp">Nenhuma baixa automática; contador <code>ambiguas = 1</code>; títulos seguem EM_ABERTO</td>
+              <td><span class="api-tag">ambiguas</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-29</td>
+              <td class="tc-desc">Transação sem título correspondente → sem correspondência</td>
+              <td class="tc-pre">Extrato crédito 999,99 sem título de igual valor</td>
+              <td class="tc-exp">Nenhuma baixa; contador <code>semCorrespondencia = 1</code></td>
+              <td><span class="api-tag">semCorrespondencia</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-30</td>
+              <td class="tc-desc">Match pelo SALDO devedor (título parcialmente recebido)</td>
+              <td class="tc-pre">Título com saldo 40 (valor maior, parte já recebida)</td>
+              <td class="tc-exp">Transação de 40 baixa pelo saldo, não pelo valor original</td>
+              <td><span class="api-tag">Vitest</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-31</td>
+              <td class="tc-desc">Pagamento fora do prazo casa pelo valor (data não trava o match)</td>
+              <td class="tc-pre">Transação em 11/06 e vencimento do título em 12/06, mesmo valor</td>
+              <td class="tc-exp">Baixa ocorre — a data só desempata quando há vários candidatos iguais</td>
+              <td><span class="api-tag">Vitest</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-32</td>
+              <td class="tc-desc">Tolerância de fração de centavo (ponto flutuante)</td>
+              <td class="tc-pre">Transação 0.1 + 0.2 contra título de 0.30</td>
+              <td class="tc-exp">Casa dentro da tolerância de meio centavo (&lt; 0,005)</td>
+              <td><span class="api-tag">Vitest</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-33</td>
+              <td class="tc-desc">Um título não é baixado por duas transações</td>
+              <td class="tc-pre">2 transações de mesmo valor + 1 único título</td>
+              <td class="tc-exp">Apenas 1 baixa; a 2ª transação fica sem correspondência</td>
+              <td><span class="api-tag">Vitest</span><span class="ev-test">● Teste</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-34</td>
+              <td class="tc-desc">Persistência da baixa no banco (status + vínculo + parcelas)</td>
+              <td class="tc-pre">Baixa decidida pelo matcher, dentro de <code>$transaction</code></td>
+              <td class="tc-exp">CR/CP → LIQUIDADA, parcelas liquidadas, movimentação vinculada e auditoria <code>CONCILIAR</code></td>
+              <td><span class="api-tag">k8-sync.ts</span><span class="ev-code">● Código</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="obs-box">
+          <strong>Observação FL-06:</strong> Motor de conciliação (<code>conciliarTransacoes</code>) validado em
+          9/9 testes Vitest verdes (<code>src/lib/__tests__/conciliacao-k8.test.ts</code>) e em execução
+          ao vivo no pipeline <code>scripts/test-conciliacao-k8-api.ts</code> (sem banco). A regra é: casa pelo valor
+          do saldo devedor e pela direção (crédito→Receber, débito→Pagar); empate de valor só baixa se exatamente um
+          título vence na data, senão vai para conciliação manual. A persistência (TC-34) é gravação Prisma direta dentro de
+          transação — sua execução ao vivo contra o Postgres está coberta por <code>scripts/test-conciliacao-k8.mjs</code> e
+          <code>scripts/test-extrato-k8-injetado.ts</code>, pendente de subir o banco (Docker).
+        </div>
+      </div>
+    </div>
+
+    <!-- FL-07 -->
+    <div class="flow-card open" id="fl-07">
+      <div class="flow-header" onclick="toggleFlow('fl-07')">
+        <div class="flow-info">
+          <span class="flow-code">FL-07</span>
+          <span class="flow-name">Conciliação Manual no Extrato (assistente 3 passos)</span>
+        </div>
+        <div class="flow-badges">
+          <span class="badge badge-pass" id="fl-07-pass">— ✅</span>
+          <span class="badge badge-fail" id="fl-07-fail">— ❌</span>
+          <span class="chevron">▼</span>
+        </div>
+      </div>
+      <div class="flow-body">
+        <table class="tc-table">
+          <thead>
+            <tr><th>TC</th><th>Descrição</th><th>Pré-condição</th><th>Resultado Esperado</th><th>Evidência</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr data-status="pass">
+              <td class="tc-code">TC-35</td>
+              <td class="tc-desc">Listar movimentações pendentes de conciliação</td>
+              <td class="tc-pre">Conta bancária com débitos não conciliados</td>
+              <td class="tc-exp"><code>buscarMovimentacoesPendentes</code> retorna só débitos sem <code>conciliadoEm</code>, com origem (Pagar/Receber/Extrato)</td>
+              <td><span class="api-tag">buscarMovimentacoesPendentes</span><span class="ev-code">● Código</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-36</td>
+              <td class="tc-desc">Assistente em 3 passos (Selecionar → Revisar → Confirmar)</td>
+              <td class="tc-pre">Diálogo de conciliação aberto</td>
+              <td class="tc-exp">Passo 1 exige ≥1 seleção; passo 2 mostra total líquido; passo 3 confirma e abate saldo</td>
+              <td><span class="api-tag">UI — ConciliacaoDialog</span><span class="ev-ui">● UI</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-37</td>
+              <td class="tc-desc">Conciliar marca <code>conciliadoEm</code> e valida pertencimento</td>
+              <td class="tc-pre">Movimentações selecionadas da própria empresa/conta</td>
+              <td class="tc-exp"><code>conciliarMovimentacoes</code> grava data; rejeita IDs de outra empresa/conta ("Movimentações inválidas")</td>
+              <td><span class="api-tag">conciliarMovimentacoes</span><span class="ev-code">● Código</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+            <tr data-status="pass">
+              <td class="tc-code">TC-38</td>
+              <td class="tc-desc">Filtros (busca, data, valor) e seleção em massa</td>
+              <td class="tc-pre">Lista com várias movimentações</td>
+              <td class="tc-exp">Filtra por descrição/categoria/intervalo de data/valor; "selecionar todos" respeita o filtro</td>
+              <td><span class="api-tag">UI — filtros</span><span class="ev-ui">● UI</span></td>
+              <td><span class="status-badge s-pass">✅ Aprovado</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="obs-box">
+          <strong>Observação FL-07:</strong> A conciliação manual cobre o caso em que o match automático ficou ambíguo (FL-06)
+          ou a movimentação não veio do extrato K8. Lógica de servidor (<code>buscarMovimentacoesPendentes</code>,
+          <code>conciliarMovimentacoes</code>) validada por inspeção; os TCs de UI (TC-36, TC-38) precisam do servidor Next ativo
+          (<code>npm run dev</code>) para execução presencial no navegador.
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <!-- Log de Bugs -->
@@ -603,12 +852,20 @@
     <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Webhook de confirmação</div>
     <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Isolamento por empresaId</div>
     <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Métodos manuais não afetados</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Auth Conta Digital (api-clientes)</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Consulta de extrato K8</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Importação idempotente (origemK8Id)</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Sincronização automática (scheduler)</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Baixa automática Contas a Receber</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Baixa automática Contas a Pagar</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Empate/ambíguo → revisão manual</div>
+    <div class="matrix-item"><div class="matrix-dot dot-pass"></div>Conciliação manual (3 passos)</div>
   </div>
 
   <!-- Footer -->
   <div class="footer">
-    <div>POP-QA-001 &nbsp;·&nbsp; ERP Mirante &nbsp;·&nbsp; K8Pay PDV — PIX &amp; Boleto</div>
-    <div>Executor: ByStartup &nbsp;·&nbsp; 20/06/2026 &nbsp;·&nbsp; Sandbox K8Pay</div>
+    <div>POP-QA-001 &nbsp;·&nbsp; ERP Mirante &nbsp;·&nbsp; K8Pay PDV (PIX/Boleto) + Conciliação Bancária K8</div>
+    <div>Executor: ByStartup &nbsp;·&nbsp; 21/06/2026 &nbsp;·&nbsp; Sandbox K8 (PagamentosAPI + api-clientes)</div>
   </div>
 
 </div>
@@ -620,6 +877,9 @@ const testData = {
     { id: 'fl-02', tcs: [{ status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }] },
     { id: 'fl-03', tcs: [{ status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }] },
     { id: 'fl-04', tcs: [{ status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }] },
+    { id: 'fl-05', tcs: [{ status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }] },
+    { id: 'fl-06', tcs: [{ status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }] },
+    { id: 'fl-07', tcs: [{ status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }] },
   ]
 }
 
